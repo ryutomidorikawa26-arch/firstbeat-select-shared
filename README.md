@@ -1,25 +1,18 @@
 # FirstBeat Select 共同選曲版（7,057曲）
 
-## 初回公開（Windows PCで1回だけ）
-旧版Cloudflare Pagesの静的ZIPアップロード方式では共有保存ができないため、新しいCloudflare Worker（静的アセット＋SQLite Durable Object）として公開します。旧サイトは残しておいてください。
+## 既に公開済みの場合（GitHub＋Cloudflare、コマンド不要）
+1. 選曲済みの場合は先に全体バックアップJSONを保存する。
+2. この修正版の変更ファイルを、既存のGitHubリポジトリの同じパスへ上書きしてコミットする。新しいWorkerやリポジトリは作らない。`wrangler.jsonc`、保存先、曲IDは変更していません。
+3. CloudflareのDeploymentsで最新コミットの公開成功を確認する。
+4. CloudflareのWorkerの Settings → Variables and Secrets で `ROOM_KEY`（Secret）を設定する。既に設定している場合はそのままでOK。未設定の場合だけ、24文字以上の推測困難なランダム英数字を設定する。GitHubには書かない。
+5. 公開URLの末尾に `/#invite=` と設定した値をつなげたURLを作る（公開URLが末尾 `/` なら `/` は重ねない）。例（説明用のダミー値）：`https://example.workers.dev/#invite=YOUR_RANDOM_KEY`。
+6. 招待URLをスマホで開くと入力なしで選曲開始。参加後は「完了・保存」→「家族に送る招待URLをコピー」で同じリンクを取得できる。URLは家族だけに共有する。
+7. 2台で選曲結果が同期し、再読み込み後も再入力なしで参加できることを確認する。
 
-1. ZIPを展開して、`wrangler.jsonc` があるフォルダを開く。
-2. Node.js LTS（22以上推奨）を入れる: https://nodejs.org/ja/download 。PowerShellを開き直し `node -v`、`npm -v` で確認。
-3. このフォルダで PowerShell を開き、以下を順番に実行。npm が確認を出したら y を入力。PowerShellの実行ポリシーで npx が拒否される場合にも使えるよう npx.cmd としています。
+招待URLはアクセス権そのものです。URLが漏れた場合はCloudflareでROOM_KEYを変更し、新URLを配り直してください。認証成功後に端末内にアクセスキーを保存し、保存に成功した場合に限りURLのフラグメントを除去します。ブラウザデータ削除・別ブラウザ・別端末では招待URLを再度開く必要があります。全員の判断は従来どおりCloudflare上に保存されます。曲一覧と画面は公開アセットです。
 
-```powershell
-npx.cmd wrangler@latest login
-npx.cmd wrangler@latest deploy
-npx.cmd wrangler@latest secret put ROOM_KEY
-```
-
-最後のコマンドで家族用の十分長いランダムな英数字の合言葉（最低12文字、24文字以上推奨）を入力。入力内容は表示されないことがあります。ソースや設定ファイルには合言葉を書かないでください。公開時にアカウント選択を求められたら自分のアカウントを選びます。Worker Freeのまま利用する想定です。名前 `firstbeat-select-shared` が既存の別アプリと衝突する場合だけ `wrangler.jsonc` の name を変更してから初回公開してください。すでに選曲を開始した後はWorker名・Durable Objectクラス・namespaceを変更しないでください。
-
-4. deploy が表示した `https://...workers.dev` を開き、合言葉を入力。家族には同じURLと合言葉を個別に共有してください。公開URLだけでは選曲結果にアクセスできませんが、曲の候補一覧と画面は公開アセットです。
-5. 2台で参加して別の曲が表示されること、片方の採用で両方の件数が更新されることを確認してから本格的に開始。
-6. PCは以後OFFでOK。スマホはオンラインで操作。ブラウザからホーム画面に追加できる場合は追加してもOK。オフラインの選曲は対応しません。
-
-公式資料: https://developers.cloudflare.com/durable-objects/get-started/ 、https://developers.cloudflare.com/workers/static-assets/binding/ 、https://developers.cloudflare.com/durable-objects/platform/pricing/
+## 新規公開の場合
+Cloudflare WorkersのGitHub連携で、Worker名 `firstbeat-select-shared`、Root directory `/`、Build command 空欄、Deploy command `npx wrangler deploy` として公開。その後、上記4以降を実施。既存のWorkerを削除すると進捗が失われる可能性があるため、既存利用者は必ず上書き更新してください。
 
 ## 選曲のルール
 - 全員が1つの7,057曲リストを共有。初期は全曲未確認。端末ごとの担当割り振り不要。
@@ -35,7 +28,7 @@ npx.cmd wrangler@latest secret put ROOM_KEY
 「完了・保存」で全体の未確認・保留を0にすると、採用曲が1曲以上ある場合に `FirstBeat_final.tsv` を出力できます。途中でも採用曲TSV、全曲CSV、全体バックアップJSONを出力可能。出力時に最新の共有状態を取り直します。確定後に誰かが変更した場合は再出力してください。TSVはFirstBeat取り込み用で、Apple Musicの実プレイリストを自動変更するものではありません。
 
 ## 更新・バックアップ
-同じWorkerに `npx.cmd wrangler@latest deploy` で上書き更新。名前や保存先の設定を変更しないこと。定期的に全体の進捗JSONをダウンロード。アカウントやWorker／Durable Objectを削除しないこと。合言葉を変更する場合は `npx.cmd wrangler@latest secret put ROOM_KEY` を再実行し、全員に新しい合言葉を共有。ブラウザに合言葉を保存するため共有端末では「合言葉を変更／退出」を使う。
+同じWorkerに `npx.cmd wrangler@latest deploy` で上書き更新。名前や保存先の設定を変更しないこと。定期的に全体の進捗JSONをダウンロード。アカウントやWorker／Durable Objectを削除しないこと。招待URLを無効化する場合はCloudflareのROOM_KEYを変更し、新しい招待URLを共有。共有端末では「この端末から退出」を使う。
 
 ## テスト
-`node --test tests/room.test.mjs`（Node.js 22以上、SQLiteテスト）: 16件成功。`node --check public/app.js` 等で構文確認済み。Cloudflareに実際にデプロイしていません。実機ブラウザのネットワーク試験は実行環境の制限により未完了。`tests/local-server.mjs` はローカル試験用で公開対象外。`tests/browser_smoke.py` はブラウザ試験用（PlaywrightとChromiumが必要、ローカル接続制限のない環境で実行）。
+`node --test tests/*.test.mjs`（Node.js 22以上）: 共有保存16件＋招待URL6件、計22件成功。招待URL試験はブラウザ保存と通信を模擬。`node --check public/app.js` 等で構文確認済み。この修正版はCloudflareに実際にデプロイしていません。実機ブラウザのネットワーク試験は実行環境の制限により未完了。`tests/local-server.mjs` はローカル試験用で公開対象外。`tests/browser_smoke.py` はブラウザ試験用（PlaywrightとChromiumが必要、ローカル接続制限のない環境で実行）。
