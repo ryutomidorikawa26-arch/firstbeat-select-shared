@@ -1,0 +1,8 @@
+{
+  "name": "firstbeat-select-shared",
+  "main": "src/worker.mjs",
+  "compatibility_date": "2026-12-02",
+  "assets": {"directory":"./public", "binding":"ASSETS", "run_worker_first":["/api/*"]},
+  "durable_objects": {"bindings":[{"name":"ROOM","class_name":"SelectionRoom"}]},
+  "migrations": [{"tag":"v1","new_sqlite_classes":["SelectionRoom"]}]
+}

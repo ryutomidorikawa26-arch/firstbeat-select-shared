@@ -1,0 +1,10 @@
+import {DurableObject} from 'cloudflare:workers';
+import {Room,problem} from './room.mjs';
+const response=(data,status=200)=>Response.json(data,{status,headers:{'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});
+const failure=e=>response({error:e.status?e.message:'共有サーバーでエラーが発生しました。再試行してね。'},e.status||500);
+function equal(a,b){if(typeof a!=='string'||typeof b!=='string'||a.length!==b.length)return false;let diff=0;for(let i=0;i<a.length;i++)diff|=a.charCodeAt(i)^b.charCodeAt(i);return diff===0;}
+export class SelectionRoom extends DurableObject {
+ constructor(ctx,env){super(ctx,env);let sql=ctx.storage.sql;sql.exec('CREATE TABLE IF NOT EXISTS decisions (id INTEGER PRIMARY KEY, rev INTEGER NOT NULL, decision TEXT NOT NULL, client TEXT NOT NULL)');this.room=new Room({load:()=>sql.exec('SELECT * FROM decisions').toArray().map(r=>({...r,decision:JSON.parse(r.decision)})),save:rows=>ctx.storage.transactionSync(()=>{for(let r of rows)sql.exec('INSERT INTO decisions(id,rev,decision,client) VALUES(?,?,?,?) ON CONFLICT(id) DO UPDATE SET rev=excluded.rev,decision=excluded.decision,client=excluded.client',r.id,r.rev,JSON.stringify(r.decision),r.client)})});}
+ async fetch(req){try{return response(this.room.handle(new URL(req.url).pathname.split('/').pop(),await req.json()))}catch(e){return failure(e)}}
+}
+export default {async fetch(req,env){try{let u=new URL(req.url);if(!u.pathname.startsWith('/api/'))return env.ASSETS.fetch(req);if(req.method!=='POST')throw problem('POST only',405);if(req.headers.get('Origin')&&req.headers.get('Origin')!==u.origin)throw problem('不正なアクセスです。',403);if(!env.ROOM_KEY||env.ROOM_KEY.length<12)throw problem('管理者が合言葉を設定してください。',503);if(!equal(req.headers.get('Authorization'),`Bearer ${env.ROOM_KEY}`))throw problem('合言葉が違います。',401);if(!['state','claim','decision','restore'].includes(u.pathname.slice(5)))throw problem('未対応の操作です。',404);let len=Number(req.headers.get('content-length')||0);if(len>22000000)throw problem('ファイルが大きすぎます。',413);return await env.ROOM.get(env.ROOM.idFromName('firstbeat-family-7057-v1')).fetch(req)}catch(e){return failure(e)}}};

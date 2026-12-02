@@ -1,0 +1,17 @@
+export const TOTAL=7057, DEFAULT={status:'未確認',memo:'',availability:'未確認',intro:'未実施'};
+const allowed={'firstbeat-selection-7057-v1':7057,'firstbeat-review-6206-v1':6206,'firstbeat-review-7057-v1':7057};
+export const problem=(message,status=400)=>Object.assign(new Error(message),{status});
+const validId=id=>Number.isInteger(id)&&id>=1&&id<=TOTAL;
+const validClient=c=>typeof c==='string'&&/^[a-zA-Z0-9_-]{20,80}$/.test(c);
+const conflict=()=>problem('他の参加者が選曲中、または更新済みです。最新の状態を確認してね。',409);
+export function clean(v){if(!v||typeof v!=='object'||Array.isArray(v))throw problem('判断データの形式が無効です。');let d={};for(let k of Object.keys(DEFAULT))d[k]=v[k]??DEFAULT[k];if(!['未確認','採用','除外','保留'].includes(d.status)||!['未確認','配信あり','配信なし'].includes(d.availability)||!['未実施','適している','不向き','要再確認'].includes(d.intro)||typeof d.memo!=='string'||d.memo.length>2000)throw problem('判断データに無効な値があります。');return d;}
+export class Room {
+ constructor(repo,now=()=>Date.now()){this.repo=repo;this.now=now;this.rows=new Map(repo.load().map(r=>[r.id,r]));this.rev=Math.max(0,...[...this.rows.values()].map(r=>r.rev));this.leases=new Map();}
+ prune(){let n=this.now();for(let [id,l] of this.leases)if(l.until<=n)this.leases.delete(id);}
+ lease(id,c){let l=this.leases.get(id);return l?.client===c;}
+ release(c){for(let [id,l] of this.leases)if(l.client===c)this.leases.delete(id);}
+ state(c,since=null,renew=null){this.prune();if(this.lease(renew,c))this.leases.get(renew).until=this.now()+90000;let full=!Number.isInteger(since)||since<0||since>this.rev,decisions={},versions={};for(let [id,r] of this.rows)if(full||r.rev>since){decisions[id]=r.decision;versions[id]=r.rev;}return {rev:this.rev,full,decisions,versions,claimed:[...this.leases].filter(([id,l])=>l.client!==c).map(([id])=>id),owned:[...this.leases].find(([id,l])=>l.client===c)?.[0]??null};}
+ handle(op,b){let c=b.client;if(!validClient(c))throw problem('端末識別子が無効です。');this.prune();if(op==='state')return this.state(c,b.since,b.renew);if(op==='claim'){if(b.id===null){this.release(c);return {id:null};}if(!validId(b.id))throw problem('曲IDが無効です。');let l=this.leases.get(b.id);if(l&&l.client!==c)throw conflict();if((this.rows.get(b.id)?.rev??0)!==b.version)throw conflict();this.release(c);this.leases.set(b.id,{client:c,until:this.now()+90000});return {id:b.id};}
+ if(op==='decision'){let id=b.id;if(!validId(id))throw problem('曲IDが無効です。');let old=this.rows.get(id),l=this.leases.get(id);if((old?.rev??0)!==b.version)throw conflict();if(b.undo===true){if(!old||old.client!==c||(l&&l.client!==c))throw conflict();}else if(!this.lease(id,c))throw conflict();let d=clean(b.decision),r={id,rev:this.rev+1,decision:d,client:c};this.repo.save([r]);this.rows.set(id,r);this.rev=r.rev;this.release(c);return {id,decision:d,version:r.rev};}
+ if(op==='restore'){let x=b.backup;if(!x||!Object.hasOwn(allowed,x.catalog)||!x.decisions||typeof x.decisions!=='object'||Array.isArray(x.decisions))throw problem('対応する進捗JSONを指定してください。');let rows=[];for(let [k,v] of Object.entries(x.decisions)){let id=Number(k);if(!validId(id)||String(id)!==k||id>allowed[x.catalog])throw problem('バックアップの曲IDが無効です。');let d=clean(v);if(!this.rows.has(id)&&!this.leases.has(id)&&Object.keys(DEFAULT).some(k=>d[k]!==DEFAULT[k]))rows.push({id,rev:this.rev+1,decision:d,client:c});}if(rows.length){this.repo.save(rows);for(let r of rows)this.rows.set(r.id,r);this.rev++;}return {...this.state(c),imported:rows.length};}throw problem('未対応の操作です。',404);}
+}
